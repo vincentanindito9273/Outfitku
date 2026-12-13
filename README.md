@@ -1,6 +1,7 @@
 # Outfitku
 
 Final Project PPB (M) - Tim Lavita 01
+<<<<<<< HEAD
 
 Outfitku merupakan aplikasi Flutter untuk membantu pengguna mengelola dan menentukan outfit.
 
@@ -16,3 +17,7 @@ To get started with Flutter development, check out these resources:
 
 For help getting started with Flutter development, view the
 [Flutter documentation](https://docs.flutter.dev/).
+=======
+Nama:		1. Devin Faza Raditya (5053251039)
+			2. Vincent Anindito Priyamboddo (5053251033)
+>>>>>>> origin/main
