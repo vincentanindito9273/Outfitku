@@ -1,11 +1,12 @@
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'database/database_helper.dart';
 
 void main() {
   runApp(
     ChangeNotifierProvider(
-      create: (_) => OutfitProvider(),
+      create: (_) => OutfitProvider()..initialize(),
       child: const OutfitkuApp(),
     ),
   );
@@ -24,6 +25,7 @@ class Outfit {
   final String? imagePath;
   final double rating;
   final Color imageColor;
+  final bool hasSizes;
 
   const Outfit({
     required this.id,
@@ -34,6 +36,7 @@ class Outfit {
     this.imagePath,
     required this.rating,
     required this.imageColor,
+    this.hasSizes = true,
   });
 }
 
@@ -42,206 +45,182 @@ class Outfit {
 // =====================================================
 
 class OutfitProvider extends ChangeNotifier {
-  final List<Outfit> products = [
-    Outfit(
-      id: 1,
-      name: 'NoTimeToHell Black T-Shirt',
-      category: 'Atasan',
-      description:
-          'Kaos oversized dengan bahan cotton premium. '
-          'Nyaman digunakan sehari-hari dengan desain minimalis.',
-      price: 100000,
-      imagePath: 'assets/images/product_1_black_tshirt.webp',
-      rating: 4.9,
-      imageColor: Color(0xFFF0F0F0),
-    ),
-    Outfit(
-      id: 2,
-      name: 'NoTimeToHell White Shirt',
-      category: 'Atasan',
-      description:
-          'Kemeja putih dengan desain clean dan modern. '
-          'Cocok untuk acara formal maupun casual.',
-      price: 100000,
-      imagePath: 'assets/images/product_2_white_tshirt.webp',
-      rating: 4.8,
-      imageColor: Color(0xFFEAEAEA),
-    ),
-    Outfit(
-      id: 3,
-      name: 'Wide Leg Pants',
-      category: 'Bawahan',
-      description:
-          'Celana wide leg dengan potongan modern. '
-          'Memberikan tampilan stylish dan nyaman.',
-      price: 150000,
-      imagePath: 'assets/images/product_3_pants.webp',
-      rating: 4.9,
-      imageColor: Color(0xFFEDEDED),
-    ),
-    Outfit(
-      id: 4,
-      name: 'Sweatshirt',
-      category: 'Outerwear',
-      description:
-          'Sweatshirt minimalis dengan bahan lembut dan nyaman. '
-          'Pilihan sempurna untuk gaya streetwear.',
-      price: 120000,
-      imagePath: 'assets/images/product_4_black_tshirt.webp',
-      rating: 4.7,
-      imageColor: Color(0xFFF1F1F1),
-    ),
-    Outfit(
-      id: 5,
-      name: 'Necklace NTTH',
-      category: 'Aksesoris',
-      description:
-          'Aksesoris dengan desain elegan dan minimalis. '
-          'Cocok digunakan untuk berbagai kesempatan.',
-      price: 120000,
-      imagePath: 'assets/images/product_5_necklace.webp',
-      rating: 4.9,
-      imageColor: Color(0xFFE8E8E8),
-    ),
-    Outfit(
-      id: 6,
-      name: 'Jersey',
-      category: 'Atasan',
-      description:
-          'Jersey dengan desain klasik yang mudah '
-          'dipadukan dengan berbagai jenis outfit.',
-      price: 170000,
-      imagePath: 'assets/images/product_6_jersey.webp',
-      rating: 4.8,
-      imageColor: Color(0xFFEDEDED),
-    ),
-    Outfit(
-      id: 7,
-      name: 'Sling Bag',
-      category: 'Outerwear',
-      description:
-          'Sling Bag dengan desain modern untuk '
-          'melengkapi gaya sehari-hari.',
-      price: 140000,
-      imagePath: 'assets/images/product_7_bag.webp',
-      rating: 4.8,
-      imageColor: Color(0xFFE5E5E5),
-    ),
-    Outfit(
-      id: 8,
-      name: 'NoTimeToHeel Black Tshirt ',
-      category: 'Atasan',
-      description:
-          'Kaos article terbaru dengan model timeless yang '
-          'mudah dipadukan dengan berbagai atasan.',
-      price: 100000,
-      imagePath: 'assets/images/product_8_tshirt.png',
-      rating: 4.7,
-      imageColor: Color(0xFFEAEAEA),
-    ),
+  final DatabaseHelper database = DatabaseHelper.instance;
+  List<Outfit> products = [];
+  bool isLoading = true;
+  String? databaseError;
+
+  final Map<int, int> cart = {};
+  final Set<int> wishlist = {};
+  final Map<int, String> selectedSizes = {};
+  final Map<int, String> selectedColors = {};
+  final Map<String, Map<String, int>> _variantCache = {};
+  List<Map<String, dynamic>> orderHistory = [];
+  final Map<int, List<Map<String, dynamic>>> orderItemsCache = {};
+
+  final List<Outfit> _sampleProducts = const [
+    Outfit(id: 1, name: 'NoTimeToHell Black T-Shirt', category: 'Atasan', description: 'Kaos oversized dengan bahan cotton premium. Nyaman digunakan sehari-hari dengan desain minimalis.', price: 100000, imagePath: 'assets/images/product_1_black_tshirt.webp', rating: 4.9, imageColor: Color(0xFFF0F0F0)),
+    Outfit(id: 2, name: 'NoTimeToHell White Shirt', category: 'Atasan', description: 'Kemeja putih dengan desain clean dan modern. Cocok untuk acara formal maupun casual.', price: 100000, imagePath: 'assets/images/product_2_white_tshirt.webp', rating: 4.8, imageColor: Color(0xFFEAEAEA)),
+    Outfit(id: 3, name: 'Wide Leg Pants', category: 'Bawahan', description: 'Celana wide leg dengan potongan modern. Memberikan tampilan stylish dan nyaman.', price: 150000, imagePath: 'assets/images/product_3_pants.webp', rating: 4.9, imageColor: Color(0xFFEDEDED)),
+    Outfit(id: 4, name: 'Sweatshirt', category: 'Outerwear', description: 'Sweatshirt minimalis dengan bahan lembut dan nyaman. Pilihan sempurna untuk gaya streetwear.', price: 120000, imagePath: 'assets/images/product_4_black_tshirt.webp', rating: 4.7, imageColor: Color(0xFFF1F1F1)),
+    Outfit(id: 5, name: 'Necklace NTTH', category: 'Aksesoris', description: 'Aksesoris dengan desain elegan dan minimalis. Cocok digunakan untuk berbagai kesempatan.', price: 120000, imagePath: 'assets/images/product_5_necklace.webp', rating: 4.9, imageColor: Color(0xFFE8E8E8), hasSizes: false),
+    Outfit(id: 6, name: 'Jersey', category: 'Atasan', description: 'Jersey dengan desain klasik yang mudah dipadukan dengan berbagai jenis outfit.', price: 170000, imagePath: 'assets/images/product_6_jersey.webp', rating: 4.8, imageColor: Color(0xFFEDEDED)),
+    Outfit(id: 7, name: 'Sling Bag', category: 'Outerwear', description: 'Sling Bag dengan desain modern untuk melengkapi gaya sehari-hari.', price: 140000, imagePath: 'assets/images/product_7_bag.webp', rating: 4.8, imageColor: Color(0xFFE5E5E5), hasSizes: false),
+    Outfit(id: 8, name: 'NoTimeToHeel Black Tshirt', category: 'Atasan', description: 'Kaos article terbaru dengan model timeless yang mudah dipadukan dengan berbagai atasan.', price: 100000, imagePath: 'assets/images/product_8_tshirt.png', rating: 4.7, imageColor: Color(0xFFEAEAEA)),
   ];
 
-  // Data keranjang: ID produk dan jumlah
-  final Map<int, int> cart = {};
+  Future<void> initialize() async {
+    try {
+      await database.initializeWithProducts(_sampleProducts.map((p) => {
+        'id': p.id, 'name': p.name, 'category': p.category,
+        'description': p.description, 'price': p.price.toInt(),
+        'image': p.imagePath ?? '', 'rating': p.rating,
+        'image_color': p.imageColor.value, 'has_sizes': p.hasSizes ? 1 : 0,
+      }).toList());
+      await loadProducts();
+      await loadOrderHistory();
+    } catch (e) {
+      databaseError = e.toString();
+      products = _sampleProducts;
+    } finally {
+      isLoading = false;
+      notifyListeners();
+    }
+  }
 
-  // Data wishlist
-  final Set<int> wishlist = {};
+  Future<void> loadProducts() async {
+    final rows = await database.getProducts();
+    products = rows.map((row) => Outfit(
+      id: row['id'] as int,
+      name: row['name'] as String,
+      category: row['category'] as String,
+      description: (row['description'] ?? '') as String,
+      price: (row['price'] as num).toDouble(),
+      imagePath: row['image'] as String?,
+      rating: (row['rating'] as num?)?.toDouble() ?? 0,
+      imageColor: Color((row['image_color'] as int?) ?? 0xFFF0F0F0),
+      hasSizes: (row['has_sizes'] as int? ?? 1) == 1,
+    )).toList();
+    _variantCache.clear();
+    for (final product in products) {
+      final variants = await database.getVariants(product.id);
+      for (final variant in variants) {
+        _variantCache['${product.id}_${variant['size']}_${variant['color']}'] = {
+          'id': variant['id'] as int,
+          'stock': variant['stock'] as int,
+        };
+      }
+    }
+  }
 
-  // Data pilihan ukuran setiap produk di keranjang
-  final Map<int, String> selectedSizes = {};
+  String _sizeKey(Outfit outfit, String size) => outfit.hasSizes ? size : '-';
+  String _variantKey(Outfit outfit, String size, String color) => '${outfit.id}_${_sizeKey(outfit, size)}_$color';
 
-  // Tambah produk ke keranjang
-  void addToCart(Outfit outfit, String size) {
+  int stockFor(Outfit outfit, String size, [String color = 'Black']) {
+    return _variantCache[_variantKey(outfit, size, color)]?['stock'] ?? 0;
+  }
+
+  Future<bool> addToCart(Outfit outfit, String size, {String color = 'Black'}) async {
+    final key = _variantKey(outfit, size, color);
+    final variant = _variantCache[key];
+    if (variant == null || (cart[outfit.id] ?? 0) + 1 > (variant['stock'] ?? 0)) return false;
     cart[outfit.id] = (cart[outfit.id] ?? 0) + 1;
-    selectedSizes[outfit.id] = size;
+    selectedSizes[outfit.id] = _sizeKey(outfit, size);
+    selectedColors[outfit.id] = color;
     notifyListeners();
+    return true;
   }
 
-  // Hapus produk dari keranjang
   void removeFromCart(int id) {
-    cart.remove(id);
-    selectedSizes.remove(id);
-    notifyListeners();
+    cart.remove(id); selectedSizes.remove(id); selectedColors.remove(id); notifyListeners();
   }
 
-  // Tambah jumlah produk
-  void increaseQuantity(int id) {
-    cart[id] = (cart[id] ?? 0) + 1;
-    notifyListeners();
+  Future<bool> increaseQuantity(int id) async {
+    final product = products.firstWhere((p) => p.id == id);
+    final size = selectedSizes[id] ?? (product.hasSizes ? 'M' : '-');
+    final color = selectedColors[id] ?? 'Black';
+    if ((cart[id] ?? 0) + 1 > stockFor(product, size, color)) return false;
+    cart[id] = (cart[id] ?? 0) + 1; notifyListeners(); return true;
   }
 
-  // Kurangi jumlah produk
   void decreaseQuantity(int id) {
     if (!cart.containsKey(id)) return;
-
-    if (cart[id]! > 1) {
-      cart[id] = cart[id]! - 1;
-    } else {
-      cart.remove(id);
-      selectedSizes.remove(id);
-    }
-
+    if (cart[id]! > 1) { cart[id] = cart[id]! - 1; }
+    else { removeFromCart(id); return; }
     notifyListeners();
   }
 
-  // Wishlist
   void toggleWishlist(int id) {
-    if (wishlist.contains(id)) {
-      wishlist.remove(id);
-    } else {
-      wishlist.add(id);
-    }
-
+    if (wishlist.contains(id)) { wishlist.remove(id); } else { wishlist.add(id); }
     notifyListeners();
   }
 
-  bool isFavorite(int id) {
-    return wishlist.contains(id);
-  }
+  bool isFavorite(int id) => wishlist.contains(id);
+  List<Outfit> get cartProducts => products.where((p) => cart.containsKey(p.id)).toList();
+  List<Outfit> get wishlistProducts => products.where((p) => wishlist.contains(p.id)).toList();
+  int get cartCount => cart.values.fold(0, (sum, quantity) => sum + quantity);
+  double get totalPrice => cartProducts.fold(0, (sum, p) => sum + p.price * (cart[p.id] ?? 0));
 
-  // Mengambil produk keranjang
-  List<Outfit> get cartProducts {
-    return products
-        .where((product) => cart.containsKey(product.id))
-        .toList();
-  }
-
-  // Mengambil produk wishlist
-  List<Outfit> get wishlistProducts {
-    return products
-        .where((product) => wishlist.contains(product.id))
-        .toList();
-  }
-
-  // Jumlah seluruh produk di keranjang
-  int get cartCount {
-    return cart.values.fold(0, (sum, quantity) => sum + quantity);
-  }
-
-  // Total harga
-  double get totalPrice {
-    double total = 0;
-
-    for (var product in cartProducts) {
-      total += product.price * cart[product.id]!;
+  Future<void> loadOrderHistory() async {
+    orderHistory = await database.getOrders();
+    orderItemsCache.clear();
+    for (final order in orderHistory) {
+      final id = order['id'] as int;
+      orderItemsCache[id] = await database.getOrderItems(id);
     }
-
-    return total;
+    notifyListeners();
   }
 
-  // Checkout sederhana
-  void checkout() {
+  Future<bool> checkout(String paymentMethod) async {
+    final items = <Map<String, dynamic>>[];
+    for (final product in cartProducts) {
+      final size = selectedSizes[product.id] ?? (product.hasSizes ? 'M' : '-');
+      final color = selectedColors[product.id] ?? 'Black';
+      final variant = _variantCache[_variantKey(product, size, color)];
+      if (variant == null) return false;
+      items.add({
+        'variant_id': variant['id']!,
+        'product_id': product.id,
+        'product_name': product.name,
+        'size': size,
+        'color': color,
+        'price': product.price.toInt(),
+        'quantity': cart[product.id]!,
+      });
+    }
+    final orderId = await database.checkout(
+      items: items,
+      paymentMethod: paymentMethod,
+      total: totalPrice.toInt(),
+    );
+    if (orderId == null) {
+      await loadProducts();
+      notifyListeners();
+      return false;
+    }
+    for (final product in cartProducts) {
+      final size = selectedSizes[product.id] ?? (product.hasSizes ? 'M' : '-');
+      final color = selectedColors[product.id] ?? 'Black';
+      final key = _variantKey(product, size, color);
+      if (_variantCache[key] != null) {
+        _variantCache[key]!['stock'] = _variantCache[key]!['stock']! - cart[product.id]!;
+      }
+    }
     cart.clear();
     selectedSizes.clear();
+    selectedColors.clear();
+    await loadOrderHistory();
     notifyListeners();
+    return true;
   }
+
 }
 
 // =====================================================
 // 3. FORMAT HARGA
 // =====================================================
 
-String formatRupiah(double price) {
+String formatRupiah(num price) {
   String value = price.toInt().toString();
   String result = '';
 
@@ -438,6 +417,10 @@ class _HomePageState extends State<HomePage> {
   @override
   Widget build(BuildContext context) {
     final provider = context.watch<OutfitProvider>();
+
+    if (provider.isLoading) {
+      return const Center(child: CircularProgressIndicator(color: Colors.black));
+    }
 
     final filteredProducts = provider.products.where((product) {
       final matchesCategory = selectedCategory == 'Semua' ||
@@ -965,60 +948,50 @@ class _DetailPageState extends State<DetailPage> {
               ),
             ),
             const SizedBox(height: 25),
-            const Text(
-              'Select Size',
-              style: TextStyle(
-                fontSize: 17,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-            const SizedBox(height: 12),
-            Row(
-              children: sizes.map((size) {
-                final selected = selectedSize == size;
-
-                return GestureDetector(
-                  onTap: () {
-                    setState(() {
-                      selectedSize = size;
-                    });
-                  },
-                  child: Container(
-                    margin: const EdgeInsets.only(right: 12),
-                    width: 48,
-                    height: 48,
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      color: selected ? Colors.black : Colors.white,
-                      border: Border.all(color: Colors.black),
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: Text(
-                      size,
-                      style: TextStyle(
-                        color: selected ? Colors.white : Colors.black,
-                        fontWeight: FontWeight.bold,
+            if (outfit.hasSizes) ...[
+              const Text('Select Size', style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
+              const SizedBox(height: 12),
+              Row(
+                children: sizes.map((size) {
+                  final selected = selectedSize == size;
+                  final stock = provider.stockFor(outfit, size);
+                  final unavailable = stock <= 0;
+                  return GestureDetector(
+                    onTap: unavailable ? null : () => setState(() => selectedSize = size),
+                    child: Container(
+                      margin: const EdgeInsets.only(right: 12), width: 48, height: 48,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: unavailable ? Colors.grey.shade200 : (selected ? Colors.black : Colors.white),
+                        border: Border.all(color: unavailable ? Colors.grey.shade300 : Colors.black),
+                        borderRadius: BorderRadius.circular(10),
                       ),
+                      child: Text(size, style: TextStyle(
+                        color: unavailable ? Colors.grey : (selected ? Colors.white : Colors.black),
+                        fontWeight: FontWeight.bold,
+                        decoration: unavailable ? TextDecoration.lineThrough : null,
+                      )),
                     ),
-                  ),
-                );
-              }).toList(),
+                  );
+                }).toList(),
+              ),
+              const SizedBox(height: 10),
+            ],
+            Text(
+              'Warna: Black  •  Stok tersedia: ${provider.stockFor(outfit, selectedSize)} pcs',
+              style: const TextStyle(color: Colors.grey, fontSize: 13),
             ),
             const SizedBox(height: 30),
             SizedBox(
               width: double.infinity,
               height: 53,
               child: ElevatedButton.icon(
-                onPressed: () {
-                  provider.addToCart(outfit, selectedSize);
-
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text(
-                        '${outfit.name} ditambahkan ke keranjang!',
-                      ),
-                    ),
-                  );
+                onPressed: provider.stockFor(outfit, selectedSize) <= 0 ? null : () async {
+                  final added = await provider.addToCart(outfit, selectedSize);
+                  if (!context.mounted) return;
+                  ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                    content: Text(added ? '${outfit.name} ditambahkan ke keranjang!' : 'Stok tidak mencukupi.'),
+                  ));
                 },
                 icon: const Icon(Icons.shopping_bag_outlined),
                 label: const Text('ADD TO CART'),
@@ -1102,7 +1075,7 @@ class CartPage extends StatelessWidget {
                                   ),
                                   const SizedBox(height: 5),
                                   Text(
-                                    'Size: ${provider.selectedSizes[outfit.id] ?? "M"}',
+                                    '${outfit.hasSizes ? 'Size: ${provider.selectedSizes[outfit.id] ?? "M"}' : 'One Size'} • Black',
                                     style: const TextStyle(
                                       color: Colors.grey,
                                       fontSize: 12,
@@ -1132,8 +1105,13 @@ class CartPage extends StatelessWidget {
                                       ),
                                       quantityButton(
                                         icon: Icons.add,
-                                        onTap: () {
-                                          provider.increaseQuantity(outfit.id);
+                                        onTap: () async {
+                                          final added = await provider.increaseQuantity(outfit.id);
+                                          if (!added && context.mounted) {
+                                            ScaffoldMessenger.of(context).showSnackBar(
+                                              const SnackBar(content: Text('Jumlah melebihi stok tersedia.')),
+                                            );
+                                          }
                                         },
                                       ),
                                     ],
@@ -1188,47 +1166,9 @@ class CartPage extends StatelessWidget {
                         height: 52,
                         child: ElevatedButton(
                           onPressed: () {
-                            showDialog(
-                              context: context,
-                              builder: (dialogContext) {
-                                return AlertDialog(
-                                  title: const Text('Checkout'),
-                                  content: Text(
-                                    'Total pembayaran: '
-                                    '${formatRupiah(provider.totalPrice)}\n\n'
-                                    'Apakah kamu ingin melanjutkan pesanan?',
-                                  ),
-                                  actions: [
-                                    TextButton(
-                                      onPressed: () {
-                                        Navigator.pop(dialogContext);
-                                      },
-                                      child: const Text('Batal'),
-                                    ),
-                                    ElevatedButton(
-                                      onPressed: () {
-                                        provider.checkout();
-                                        Navigator.pop(dialogContext);
-
-                                        ScaffoldMessenger.of(context)
-                                            .showSnackBar(
-                                          const SnackBar(
-                                            content: Text(
-                                              'Pesanan berhasil dibuat!',
-                                            ),
-                                          ),
-                                        );
-                                      },
-                                      style: ElevatedButton.styleFrom(
-                                        backgroundColor: Colors.black,
-                                        foregroundColor: Colors.white,
-                                      ),
-                                      child: const Text('Konfirmasi'),
-                                    ),
-                                  ],
-                                );
-                              },
-                            );
+                            Navigator.push(context, MaterialPageRoute(
+                              builder: (_) => const CheckoutPage(),
+                            ));
                           },
                           style: ElevatedButton.styleFrom(
                             backgroundColor: Colors.black,
@@ -1251,6 +1191,174 @@ class CartPage extends StatelessWidget {
                 ),
               ],
             ),
+    );
+  }
+}
+
+// =====================================================
+// CHECKOUT DAN METODE PEMBAYARAN
+// =====================================================
+
+class CheckoutPage extends StatefulWidget {
+  const CheckoutPage({super.key});
+
+  @override
+  State<CheckoutPage> createState() => _CheckoutPageState();
+}
+
+class _CheckoutPageState extends State<CheckoutPage> {
+  String selectedPayment = 'QRIS';
+  bool isProcessing = false;
+
+  final List<Map<String, dynamic>> paymentMethods = const [
+    {'name': 'QRIS', 'detail': 'Pembayaran melalui scan QR', 'icon': Icons.qr_code_2},
+    {'name': 'Transfer BCA', 'detail': 'Transfer bank', 'icon': Icons.account_balance},
+    {'name': 'E-Wallet', 'detail': 'OVO, GoPay, atau DANA', 'icon': Icons.account_balance_wallet_outlined},
+    {'name': 'COD', 'detail': 'Bayar saat pesanan diterima', 'icon': Icons.local_shipping_outlined},
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final provider = context.watch<OutfitProvider>();
+    return Scaffold(
+      appBar: AppBar(title: const Text('Checkout', style: TextStyle(fontWeight: FontWeight.bold))),
+      body: SafeArea(
+        child: Column(children: [
+          Expanded(child: ListView(padding: const EdgeInsets.all(20), children: [
+            const Text('Ringkasan Pesanan', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+            const SizedBox(height: 12),
+            ...provider.cartProducts.map((product) {
+              final qty = provider.cart[product.id] ?? 0;
+              final size = provider.selectedSizes[product.id] ?? (product.hasSizes ? 'M' : '-');
+              return ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: SizedBox(width: 54, height: 62, child: OutfitImage(outfit: product)),
+                title: Text(product.name, style: const TextStyle(fontWeight: FontWeight.w600)),
+                subtitle: Text('${product.hasSizes ? 'Size $size' : 'One Size'} • ${provider.selectedColors[product.id] ?? 'Black'} • Qty $qty'),
+                trailing: Text(formatRupiah(product.price * qty), style: const TextStyle(fontWeight: FontWeight.bold)),
+              );
+            }),
+            const Divider(height: 28),
+            const Text('Metode Pembayaran', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+            const SizedBox(height: 8),
+            ...paymentMethods.map((method) => Card(
+              elevation: 0,
+              color: selectedPayment == method['name'] ? const Color(0xFFF0F0F0) : Colors.white,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12), side: BorderSide(color: selectedPayment == method['name'] ? Colors.black : Colors.black12)),
+              child: RadioListTile<String>(
+                value: method['name'] as String,
+                groupValue: selectedPayment,
+                onChanged: (value) => setState(() => selectedPayment = value!),
+                activeColor: Colors.black,
+                secondary: Icon(method['icon'] as IconData, color: Colors.black),
+                title: Text(method['name'] as String, style: const TextStyle(fontWeight: FontWeight.w600)),
+                subtitle: Text(method['detail'] as String),
+              ),
+            )),
+            const SizedBox(height: 12),
+            Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(color: const Color(0xFFF5F5F5), borderRadius: BorderRadius.circular(12)),
+              child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+                const Text('Total Pembayaran', style: TextStyle(fontWeight: FontWeight.bold)),
+                Text(formatRupiah(provider.totalPrice), style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 19)),
+              ]),
+            ),
+            const SizedBox(height: 8),
+            const Text('Catatan: metode pembayaran pada versi ini merupakan simulasi. Tidak ada transaksi uang sungguhan.', style: TextStyle(color: Colors.grey, fontSize: 12)),
+          ])),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 10, 20, 20),
+            child: SizedBox(width: double.infinity, height: 52, child: ElevatedButton(
+              onPressed: isProcessing || provider.cart.isEmpty ? null : () async {
+                setState(() => isProcessing = true);
+                final success = await provider.checkout(selectedPayment);
+                if (!mounted) return;
+                setState(() => isProcessing = false);
+                if (success) {
+                  Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => const OrderSuccessPage()));
+                } else {
+                  ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Checkout gagal. Periksa kembali stok produk.')));
+                }
+              },
+              style: ElevatedButton.styleFrom(backgroundColor: Colors.black, foregroundColor: Colors.white, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
+              child: isProcessing ? const CircularProgressIndicator(color: Colors.white) : const Text('BUAT PESANAN', style: TextStyle(fontWeight: FontWeight.bold, letterSpacing: 1)),
+            )),
+          ),
+        ]),
+      ),
+    );
+  }
+}
+
+class OrderSuccessPage extends StatelessWidget {
+  const OrderSuccessPage({super.key});
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: Center(child: Padding(padding: const EdgeInsets.all(28), child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          const Icon(Icons.check_circle, size: 82, color: Colors.green),
+          const SizedBox(height: 18),
+          const Text('Pesanan Berhasil!', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w900)),
+          const SizedBox(height: 8),
+          const Text('Pesananmu sudah tersimpan di riwayat pesanan.', textAlign: TextAlign.center, style: TextStyle(color: Colors.grey)),
+          const SizedBox(height: 28),
+          SizedBox(width: double.infinity, height: 50, child: ElevatedButton(
+            onPressed: () => Navigator.of(context).popUntil((route) => route.isFirst),
+            style: ElevatedButton.styleFrom(backgroundColor: Colors.black, foregroundColor: Colors.white),
+            child: const Text('KEMBALI KE BERANDA'),
+          )),
+          TextButton(onPressed: () => Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => const OrderHistoryPage())), child: const Text('Lihat Riwayat Pesanan')),
+        ],
+      ))),
+    );
+  }
+}
+
+class OrderHistoryPage extends StatelessWidget {
+  const OrderHistoryPage({super.key});
+  @override
+  Widget build(BuildContext context) {
+    final provider = context.watch<OutfitProvider>();
+    return Scaffold(
+      appBar: AppBar(title: const Text('Riwayat Pesanan', style: TextStyle(fontWeight: FontWeight.bold))),
+      body: provider.orderHistory.isEmpty
+        ? const EmptyState(icon: Icons.receipt_long_outlined, title: 'Belum Ada Pesanan', subtitle: 'Pesanan yang sudah kamu checkout akan muncul di sini.')
+        : ListView.builder(
+          padding: const EdgeInsets.all(16),
+          itemCount: provider.orderHistory.length,
+          itemBuilder: (context, index) {
+            final order = provider.orderHistory[index];
+            final id = order['id'] as int;
+            final items = provider.orderItemsCache[id] ?? [];
+            final date = DateTime.tryParse(order['order_date'] as String? ?? '')?.toLocal();
+            final dateText = date == null ? '-' : '${date.day.toString().padLeft(2, '0')}/${date.month.toString().padLeft(2, '0')}/${date.year} ${date.hour.toString().padLeft(2, '0')}:${date.minute.toString().padLeft(2, '0')}';
+            return Card(
+              margin: const EdgeInsets.only(bottom: 14), elevation: 0,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14), side: const BorderSide(color: Colors.black12)),
+              child: ExpansionTile(
+                title: Text(order['order_code'] as String? ?? 'Pesanan #$id', style: const TextStyle(fontWeight: FontWeight.bold)),
+                subtitle: Text('$dateText\n${order['payment_method']} • ${order['payment_status']}'),
+                
+                childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                children: [
+                  const Divider(),
+                  ...items.map((item) => Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 5),
+                    child: Row(children: [
+                      Expanded(child: Text('${item['product_name']}\n${item['size'] == '-' ? 'One Size' : 'Size ${item['size']}'} • ${item['color']} • x${item['quantity']}', style: const TextStyle(fontSize: 13))),
+                      Text(formatRupiah((item['price'] as num).toDouble() * (item['quantity'] as int)), style: const TextStyle(fontWeight: FontWeight.w600)),
+                    ]),
+                  )),
+                  const Divider(),
+                  Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [const Text('Total', style: TextStyle(fontWeight: FontWeight.bold)), Text(formatRupiah((order['total'] as num).toDouble()), style: const TextStyle(fontWeight: FontWeight.w900))]),
+                ],
+              ),
+            );
+          },
+        ),
     );
   }
 }
@@ -1371,11 +1479,9 @@ class ProfilePage extends StatelessWidget {
               icon: Icons.shopping_bag_outlined,
               title: 'My Orders',
               onTap: () {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text('Riwayat pesanan belum tersedia.'),
-                  ),
-                );
+                Navigator.push(context, MaterialPageRoute(
+                  builder: (_) => const OrderHistoryPage(),
+                ));
               },
             ),
 
